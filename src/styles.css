@@ -561,6 +561,29 @@ main {
   background: #d1fadf;
 }
 
+.routeStack {
+  display: grid;
+  gap: 8px;
+  min-width: 260px;
+}
+
+.routeStack div {
+  border: 1px solid #dbe3ee;
+  background: #f8fafc;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.routeStack strong,
+.routeStack small {
+  display: block;
+}
+
+.routeStack small {
+  color: #64748b;
+  margin-top: 4px;
+}
+
 .orderPage {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);

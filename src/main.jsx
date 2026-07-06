@@ -33,8 +33,7 @@ import './styles.css';
 const roles = ['运营', '运营总监', '财务', '清算'];
 
 const menu = [
-  ['dashboard', '业务看板', BarChart3],
-  ['workbench', '垫资工作台', LayoutDashboard],
+  ['dashboard', '垫资业务看板', BarChart3],
   ['order', '客户下单提示', Search],
   ['batch', '借款预处理批次', ClipboardCheck],
   ['loanPlans', '借款计划管理', ListChecks],
@@ -42,6 +41,8 @@ const menu = [
   ['execution', '借款执行管理', Play],
   ['repayment', '还款管理', WalletCards],
   ['blacklist', '产品/管理人黑名单', ShieldAlert],
+  ['tradeFunding', '交易垫资配置', CheckCircle2],
+  ['fundingRoute', '垫资路由配置', DatabaseZap],
   ['limits', '银行额度管理', Landmark],
   ['bankParams', '垫资行参数管理', Settings2],
   ['investorParams', '投资者参数配置', SlidersHorizontal],
@@ -219,6 +220,40 @@ const investorParams = [
   { investor: '星澜资产管理', type: '机构', channel: '恒生O45', moneyConfirm: '开', moneyArrival: '关', nonMoneyConfirm: '开', nonMoneyArrival: '关', superSwitch: '开', agreement: '已签署', updatedBy: '运营总监' }
 ];
 
+const routePlans = [
+  {
+    id: 'RT202607060001',
+    tradeId: 'RD202607050001',
+    amount: 672.35,
+    routeMode: '单一垫资行',
+    banks: [
+      { bank: '浦江银行', amount: 672.35, priority: 1, reason: '支持货币基金确认日垫资，隔日接口可用' }
+    ],
+    status: '已匹配'
+  },
+  {
+    id: 'RT202607060002',
+    tradeId: 'RD202607050002',
+    amount: 920,
+    routeMode: '单一垫资行',
+    banks: [
+      { bank: '华东银行', amount: 920, priority: 1, reason: '到账日垫资固定日内，免收费' }
+    ],
+    status: '已匹配'
+  },
+  {
+    id: 'RT202607060005',
+    tradeId: 'RD202607050005',
+    amount: 980,
+    routeMode: '多垫资行拆分',
+    banks: [
+      { bank: '联合银行', amount: 700, priority: 1, reason: '隔日垫资，基金代码白名单命中' },
+      { bank: '浦江银行', amount: 280, priority: 2, reason: '补足剩余额度，管理人白名单命中' }
+    ],
+    status: '已拆分'
+  }
+];
+
 function App() {
   const [loggedIn, setLoggedIn] = useState(false);
   const [active, setActive] = useState('dashboard');
@@ -308,6 +343,8 @@ function Content(props) {
     execution: <Execution {...props} />,
     repayment: <Repayment {...props} />,
     blacklist: <Blacklist />,
+    tradeFunding: <TradeFunding {...props} />,
+    fundingRoute: <FundingRoute {...props} />,
     limits: <Limits />,
     bankParams: <BankParams />,
     investorParams: <InvestorParams />,
@@ -558,6 +595,156 @@ function Blacklist() {
           <tbody>{blacklist.map(item => <tr key={item.target}><td>{item.type}</td><td>{item.target}</td><td>{item.reason}</td><td>{item.source}</td><td>{item.effective}</td><td><StatusBadge status={item.status} /></td></tr>)}</tbody>
         </table>
       </Panel>
+    </section>
+  );
+}
+
+function TradeFunding({ trades }) {
+  const rows = trades.map(t => {
+    const enabled = t.status !== '黑名单拦截';
+    return {
+      ...t,
+      enabled,
+      decision: enabled ? '允许垫资' : '不垫资',
+      reason: enabled
+        ? `${t.timing}，${t.amountSource === '确认金额' ? '按确认金额执行' : '按预估金额执行'}`
+        : '命中管理人/产品黑名单',
+      control: enabled ? '系统自动 + 可人工关闭' : '系统拦截'
+    };
+  });
+
+  return (
+    <section className="page">
+      <div className="actionStrip">
+        <button className="primary"><CheckCircle2 size={16} />批量允许垫资</button>
+        <button><XCircle size={16} />批量关闭垫资</button>
+        <button><Filter size={16} />筛选待配置交易</button>
+        <span>该页面用于查看和配置单笔赎回交易是否进入垫资计划。</span>
+      </div>
+      <div className="kpis">
+        <Kpi icon={CheckCircle2} label="允许垫资" value={`${rows.filter(r => r.enabled).length} 笔`} tone="green" />
+        <Kpi icon={ShieldAlert} label="不垫资" value={`${rows.filter(r => !r.enabled).length} 笔`} tone="red" />
+        <Kpi icon={Clock3} label="按预估金额" value="2 笔" tone="amber" />
+        <Kpi icon={FileCheck2} label="按确认金额" value="2 笔" tone="blue" />
+      </div>
+      <Panel title="交易垫资配置列表">
+        <table>
+          <thead>
+            <tr>
+              <th>交易编号</th><th>投资者</th><th>产品</th><th>交易类型</th><th>垫资决策</th><th>金额</th><th>判断原因</th><th>配置方式</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.id}>
+                <td>{row.id}</td>
+                <td>{row.investor}<small>{row.investorType} · {row.channel}</small></td>
+                <td>{row.product}<small>{row.code} · {row.manager}</small></td>
+                <td>{row.tradeType}</td>
+                <td><StatusBadge status={row.decision} /></td>
+                <td>{row.enabled ? `${(row.confirmed ?? row.estimate).toFixed(2)} 万` : '-'}<small>{row.amountSource}</small></td>
+                <td>{row.reason}</td>
+                <td>{row.control}</td>
+                <td><button>{row.enabled ? '关闭垫资' : '查看原因'}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Panel>
+      <div className="grid two">
+        <Panel title="单笔配置示例">
+          <div className="formGrid">
+            <Field label="交易编号" value="RD202607050002" />
+            <Field label="是否垫资" value="允许垫资" />
+            <Field label="业务垫资时点" value="到账日垫资" />
+            <Field label="银行借款类型" value="日内垫资" />
+            <Field label="金额来源" value="预估金额 920.00 万" />
+            <Field label="人工覆盖原因" value="客户配置已开启，产品未命中黑名单" />
+          </div>
+        </Panel>
+        <Panel title="配置校验顺序">
+          <MetricRows rows={[
+            ['交易范围', '普通赎回 / 超级转换'],
+            ['投资者参数', '货币/非货确认日或到账日垫资开关'],
+            ['风险拦截', '黑名单、冻结、AML、异常赎回'],
+            ['金额规则', '已确认用确认金额，未确认用预估金额'],
+            ['后续处理', '允许垫资交易进入垫资路由配置']
+          ]} />
+        </Panel>
+      </div>
+    </section>
+  );
+}
+
+function FundingRoute({ trades }) {
+  const tradeMap = Object.fromEntries(trades.map(t => [t.id, t]));
+  return (
+    <section className="page">
+      <div className="actionStrip">
+        <button className="primary"><DatabaseZap size={16} />自动匹配路由</button>
+        <button><SlidersHorizontal size={16} />人工调整路由</button>
+        <button><RefreshCcw size={16} />重算额度占用</button>
+        <span>支持一笔交易由一个垫资行垫资，也支持按金额拆分给多个垫资行。</span>
+      </div>
+      <div className="grid three">
+        <Panel title="路由策略"><MetricRows rows={[['优先级', '超级转换 > 普通赎回'], ['成本策略', '免收费优先'], ['拆分策略', '额度不足时多行拆分'], ['单笔限制', '每家银行单笔≤1000万']]} /></Panel>
+        <Panel title="银行准入"><MetricRows rows={[['浦江银行', '货币基金 + 管理人白名单'], ['华东银行', '不限产品，日内优先'], ['联合银行', '基金代码白名单，仅隔日']]} /></Panel>
+        <Panel title="路由结果"><BigNumber value="3 条" sub="2 条单一垫资行，1 条多垫资行拆分" /></Panel>
+      </div>
+      <Panel title="交易垫资路由列表">
+        <table>
+          <thead>
+            <tr>
+              <th>路由编号</th><th>交易信息</th><th>路由模式</th><th>计划金额</th><th>垫资行分配</th><th>状态</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {routePlans.map(plan => {
+              const trade = tradeMap[plan.tradeId];
+              return (
+                <tr key={plan.id}>
+                  <td>{plan.id}</td>
+                  <td>{plan.tradeId}<small>{trade?.investor} · {trade?.product} · {trade?.tradeType}</small></td>
+                  <td>{plan.routeMode}</td>
+                  <td>{plan.amount.toFixed(2)} 万</td>
+                  <td>
+                    <div className="routeStack">
+                      {plan.banks.map(item => (
+                        <div key={`${plan.id}-${item.bank}`}>
+                          <strong>{item.priority}. {item.bank}：{item.amount.toFixed(2)} 万</strong>
+                          <small>{item.reason}</small>
+                        </div>
+                      ))}
+                    </div>
+                  </td>
+                  <td><StatusBadge status={plan.status} /></td>
+                  <td><button>调整路由</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Panel>
+      <div className="grid two">
+        <Panel title="人工路由配置示例">
+          <div className="formGrid">
+            <Field label="交易编号" value="RD202607050005" />
+            <Field label="路由模式" value="多垫资行拆分" />
+            <Field label="联合银行" value="700.00 万 / 优先级 1" />
+            <Field label="浦江银行" value="280.00 万 / 优先级 2" />
+            <Field label="拆分原因" value="联合银行可用额度不足，浦江银行补足剩余金额" />
+            <Field label="生效范围" value="仅当前交易" />
+          </div>
+        </Panel>
+        <Panel title="路由校验规则">
+          <MetricRows rows={[
+            ['金额一致性', '各垫资行分配金额合计必须等于交易执行借款金额'],
+            ['准入一致性', '每家垫资行必须满足产品/管理人/借款类型规则'],
+            ['额度一致性', '分配金额不得超过银行可用额度和单笔上限'],
+            ['执行批次', '按垫资行、日内/隔日类型生成银行借款执行批次']
+          ]} />
+        </Panel>
+      </div>
     </section>
   );
 }
